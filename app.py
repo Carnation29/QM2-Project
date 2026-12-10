@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from components_3d import render_threejs_route_scene
+from components_3d import render_interactive_cat, render_threejs_route_scene
 from solver import SolveResult, solve_cvrp
 from ui_charts import (
     make_convergence_chart,
@@ -253,6 +253,41 @@ st.markdown(
     }
     .opt-stat-lbl { font-size: 0.72rem; color: #94A3B8; font-weight: 600; }
     .opt-stat-val { font-size: 1.28rem; font-weight: 800; color: #FFFFFF; margin-top: 2px; }
+
+    /* Sleeping / Snoring Black Cat Animations */
+    @keyframes catBreathe {
+        0%, 100% { transform: scaleY(1) translateY(0px); }
+        50% { transform: scaleY(1.045) translateY(-2px); }
+    }
+    @keyframes tailWag {
+        0%, 100% { transform: rotate(0deg); }
+        50% { transform: rotate(7deg); }
+    }
+    @keyframes snoreFloat {
+        0% { opacity: 0; transform: translate(0px, 6px) scale(0.65); }
+        25% { opacity: 0.95; }
+        80% { opacity: 0.8; }
+        100% { opacity: 0; transform: translate(18px, -28px) scale(1.18); }
+    }
+    .cat-body-breathe {
+        transform-origin: center bottom;
+        animation: catBreathe 2.8s ease-in-out infinite;
+    }
+    .cat-tail {
+        transform-origin: 215px 128px;
+        animation: tailWag 3.4s ease-in-out infinite;
+    }
+    .snore-z1 { animation: snoreFloat 2.6s ease-out infinite; }
+    .snore-z2 { animation: snoreFloat 2.6s ease-out 0.85s infinite; }
+    .snore-z3 { animation: snoreFloat 2.6s ease-out 1.7s infinite; }
+    .cat-wait-card {
+        background: #FFFFFF;
+        border: 1px solid #EAECF2;
+        border-radius: 20px;
+        padding: 22px 26px;
+        box-shadow: 0 8px 28px rgba(20, 22, 37, 0.05);
+        margin: 10px 0 14px 0;
+    }
 </style>
 """,
     unsafe_allow_html=True,
@@ -467,35 +502,77 @@ if run_clicked and inst is not None:
         veh_txt = str(veh_val) if veh_val is not None else "—"
         live_hud.markdown(
             f"""
-            <div class="opt-hud">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <div style="display:flex; align-items:center; gap:10px;">
-                        <span class="opt-dot"></span>
-                        <span style="font-weight:700; font-size:1.0rem;">{phase}</span>
+            <div class="cat-wait-card">
+                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px;">
+                    <div style="flex: 1 1 260px;">
+                        <div style="font-size:0.75rem; font-weight:700; letter-spacing:0.08em; color:#64748B; text-transform:uppercase;">
+                            RoutePulse · Solver Napping
+                        </div>
+                        <div style="font-size:1.75rem; font-weight:800; color:#141625; line-height:1.12; margin: 6px 0;">
+                            small routes,<br/>big savings<span style="color:#F472B6;">.</span>
+                        </div>
+                        <div style="font-size:0.86rem; color:#64748B; font-style:italic;">
+                            {phase} ({elapsed:.1f}s / {time_limit}s · {rem:.1f}s left)
+                        </div>
                     </div>
-                    <span style="font-size:0.85rem; color:#CBD5E1; font-weight:600;">
-                        {elapsed:.1f}s / {time_limit}s · {rem:.1f}s left
-                    </span>
+                    <div style="flex: 0 0 auto;">
+                        <svg width="265" height="145" viewBox="0 0 280 155" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <!-- Soft shadow -->
+                            <ellipse cx="140" cy="142" rx="108" ry="8" fill="#E2E8F0"/>
+                            <!-- Tail -->
+                            <g class="cat-tail">
+                                <path d="M210 128 C238 130, 256 112, 248 92 C243 80, 228 84, 232 97 C235 107, 224 116, 206 116 Z" fill="#181920"/>
+                            </g>
+                            <!-- Breathing body + head -->
+                            <g class="cat-body-breathe">
+                                <!-- Back body hump -->
+                                <ellipse cx="158" cy="106" rx="62" ry="34" fill="#14151B"/>
+                                <!-- Head -->
+                                <ellipse cx="102" cy="102" rx="46" ry="36" fill="#181920"/>
+                                <!-- Left Ear -->
+                                <path d="M62 84 L55 42 L90 68 Z" fill="#181920" stroke="#181920" stroke-width="5" stroke-linejoin="round"/>
+                                <path d="M65 80 L61 51 L84 70 Z" fill="#F4A4B8"/>
+                                <!-- Right Ear -->
+                                <path d="M114 68 L145 42 L140 84 Z" fill="#181920" stroke="#181920" stroke-width="5" stroke-linejoin="round"/>
+                                <path d="M118 70 L139 51 L135 80 Z" fill="#F4A4B8"/>
+                                <!-- Sleeping closed eyes -->
+                                <path d="M74 102 Q83 110 92 102" stroke="#FBBF24" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+                                <path d="M110 102 Q119 110 128 102" stroke="#FBBF24" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+                                <!-- Cute pink nose -->
+                                <ellipse cx="101" cy="112" rx="4" ry="2.6" fill="#F472B6"/>
+                                <!-- Whiskers -->
+                                <path d="M66 110 L44 106 M66 115 L43 117" stroke="#94A3B8" stroke-width="1.2" stroke-linecap="round"/>
+                                <path d="M136 110 L158 106 M136 115 L159 117" stroke="#94A3B8" stroke-width="1.2" stroke-linecap="round"/>
+                                <!-- Tucked Paws -->
+                                <ellipse cx="72" cy="134" rx="18" ry="8" fill="#1F2029"/>
+                                <ellipse cx="132" cy="134" rx="18" ry="8" fill="#1F2029"/>
+                            </g>
+                            <!-- Snoring Zzz -->
+                            <text class="snore-z1" x="108" y="88" fill="#5B52E5" font-size="16" font-weight="800">Z</text>
+                            <text class="snore-z2" x="122" y="74" fill="#8B5CF6" font-size="13" font-weight="800">z</text>
+                            <text class="snore-z3" x="134" y="62" fill="#EC4899" font-size="11" font-weight="800">z</text>
+                        </svg>
+                    </div>
                 </div>
-                <div class="opt-bar-track">
+                <div class="opt-bar-track" style="background:#EEF2FF; margin-top:8px;">
                     <div class="opt-bar-fill" style="width: {pct}%;"></div>
                 </div>
                 <div class="opt-stat-grid">
-                    <div class="opt-stat">
+                    <div class="opt-stat" style="background:#F8FAFC; border-color:#E2E8F0;">
                         <div class="opt-stat-lbl">Current Best Distance</div>
-                        <div class="opt-stat-val" style="color:#A3E635;">{dist_txt}</div>
+                        <div class="opt-stat-val" style="color:#5B52E5;">{dist_txt}</div>
                     </div>
-                    <div class="opt-stat">
+                    <div class="opt-stat" style="background:#F8FAFC; border-color:#E2E8F0;">
                         <div class="opt-stat-lbl">Active Vehicles</div>
-                        <div class="opt-stat-val">{veh_txt}</div>
+                        <div class="opt-stat-val" style="color:#141625;">{veh_txt}</div>
                     </div>
-                    <div class="opt-stat">
+                    <div class="opt-stat" style="background:#F8FAFC; border-color:#E2E8F0;">
                         <div class="opt-stat-lbl">Improvements Found</div>
-                        <div class="opt-stat-val">{len(live_pts)}</div>
+                        <div class="opt-stat-val" style="color:#141625;">{len(live_pts)}</div>
                     </div>
-                    <div class="opt-stat">
+                    <div class="opt-stat" style="background:#F8FAFC; border-color:#E2E8F0;">
                         <div class="opt-stat-lbl">Search Progress</div>
-                        <div class="opt-stat-val">{pct}%</div>
+                        <div class="opt-stat-val" style="color:#10B981;">{pct}%</div>
                     </div>
                 </div>
             </div>
@@ -559,22 +636,7 @@ inst = st.session_state.instance
 res: SolveResult | None = st.session_state.benchmark_result
 
 if inst is None:
-    st.markdown(
-        """
-        <div class="kpi-card" style="text-align:center; padding: 48px 24px; margin-top: 12px;">
-            <div style="font-size: 2.2rem; margin-bottom: 8px;">🗺️</div>
-            <div style="font-size: 1.25rem; font-weight: 700; color: #141625;">
-                Upload a standard CVRP <code>.vrp</code> file to begin
-            </div>
-            <div style="font-size: 0.92rem; color: #64748B; max-width: 560px; margin: 8px auto 0 auto;">
-                RoutePulse computes exact <code>EUC_2D</code> integer distances, runs our custom
-                Multi-Start + Granular VND + Ruin &amp; Recreate ILS solver within 30 seconds,
-                and lets you inspect routes, fleet utilization, and what-if scenarios.
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    render_interactive_cat()
     st.stop()
 
 # Instance loaded banner
@@ -600,7 +662,11 @@ st.markdown(
 )
 
 if res is None:
-    st.info("Instance parsed and ready. Click **Optimize Routes** above to generate a validated routing plan.")
+    render_interactive_cat(
+        headline_top="ready to roll,",
+        headline_bottom="click optimize",
+        subtitle=f"{inst.name} is parsed and ready ({inst.dimension - 1} customers). Play with the cat or click Optimize Routes above!",
+    )
     st.stop()
 
 # Precompute summary metrics

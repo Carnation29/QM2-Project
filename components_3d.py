@@ -625,3 +625,265 @@ createRoot(document.getElementById("root")).render(React.createElement(Route3DAp
 </html>
 """
     components.html(html_code, height=height, scrolling=False)
+
+
+def render_interactive_cat(
+    headline_top: str = "small routes,",
+    headline_bottom: str = "big savings",
+    subtitle: str = "Upload a standard CVRP .vrp file or click Load 60-Node Demo above. Move your cursor to play with the cat — click to pet or toggle nap!",
+    height: int = 235,
+) -> None:
+    """Render an interactive black cat card with cursor-tracking eyes, ear twitch, and purr/nap states."""
+    html_code = f"""
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * {{ box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; }}
+  html, body {{ width: 100%; height: 100%; background: transparent; overflow: hidden; }}
+  .card {{
+    background: #FFFFFF;
+    border: 1px solid #EAECF2;
+    border-radius: 20px;
+    padding: 24px 32px;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    box-shadow: 0 8px 24px rgba(20, 22, 37, 0.04);
+    user-select: none;
+  }}
+  .pill {{
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid #E2E8F0;
+    background: #F8FAFC;
+    color: #475569;
+    padding: 4px 11px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }}
+  .pill:hover {{ border-color: #5B52E5; color: #5B52E5; background: #EEF2FF; }}
+  @keyframes breathe {{
+    0%, 100% {{ transform: scaleY(1) translateY(0px); }}
+    50% {{ transform: scaleY(1.045) translateY(-2px); }}
+  }}
+  @keyframes tailWag {{
+    0%, 100% {{ transform: rotate(0deg); }}
+    50% {{ transform: rotate(9deg); }}
+  }}
+  @keyframes tailFast {{
+    0%, 100% {{ transform: rotate(-4deg); }}
+    50% {{ transform: rotate(16deg); }}
+  }}
+  @keyframes floatUp {{
+    0% {{ opacity: 0; transform: translate(0px, 6px) scale(0.7); }}
+    25% {{ opacity: 1; }}
+    100% {{ opacity: 0; transform: translate(16px, -32px) scale(1.2); }}
+  }}
+  .breathe {{ transform-origin: center bottom; animation: breathe 2.8s ease-in-out infinite; }}
+  .tail {{ transform-origin: 210px 128px; animation: tailWag 3.2s ease-in-out infinite; }}
+  .tail.happy {{ animation: tailFast 0.55s ease-in-out infinite; }}
+  .float-z {{ animation: floatUp 2.4s ease-out infinite; }}
+  .float-z2 {{ animation: floatUp 2.4s ease-out 0.8s infinite; }}
+  .float-z3 {{ animation: floatUp 2.4s ease-out 1.6s infinite; }}
+  .heart {{ animation: floatUp 1.2s ease-out forwards; }}
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <div style="flex: 1 1 300px;">
+    <div style="display:flex; align-items:center; gap:10px;">
+      <span style="font-size:11px; font-weight:700; letter-spacing:0.08em; color:#64748B; text-transform:uppercase;">
+        RoutePulse · Interactive Companion
+      </span>
+      <button class="pill" id="napBtn">💤 Toggle Nap</button>
+    </div>
+    <div style="font-size:32px; font-weight:800; color:#141625; line-height:1.1; margin: 10px 0 10px 0;">
+      {headline_top}<br/>{headline_bottom}<span style="color:#F472B6;">.</span>
+    </div>
+    <div id="statusText" style="font-size:13.5px; color:#64748B; max-width:460px; line-height:1.45;">
+      {subtitle}
+    </div>
+  </div>
+
+  <div style="flex: 0 0 auto; cursor: pointer;" id="catWrap" title="Click to pet or double-click to nap!">
+    <svg id="catSvg" width="290" height="165" viewBox="0 0 290 165" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <ellipse cx="145" cy="148" rx="108" ry="8" fill="#E2E8F0"/>
+      <g id="tailGroup" class="tail">
+        <path d="M210 132 C238 134, 256 116, 248 96 C243 84, 228 88, 232 101 C235 111, 224 120, 206 120 Z" fill="#181920"/>
+      </g>
+      <g class="breathe">
+        <ellipse cx="158" cy="110" rx="62" ry="34" fill="#14151B"/>
+        <ellipse cx="102" cy="106" rx="46" ry="36" fill="#181920"/>
+        <!-- Ears -->
+        <g id="leftEar" style="transform-origin: 72px 76px; transition: transform 0.15s ease;">
+          <path d="M62 88 L55 46 L90 72 Z" fill="#181920" stroke="#181920" stroke-width="5" stroke-linejoin="round"/>
+          <path d="M65 84 L61 55 L84 74 Z" fill="#F4A4B8"/>
+        </g>
+        <g id="rightEar" style="transform-origin: 128px 76px; transition: transform 0.15s ease;">
+          <path d="M114 72 L145 46 L140 88 Z" fill="#181920" stroke="#181920" stroke-width="5" stroke-linejoin="round"/>
+          <path d="M118 74 L139 55 L135 84 Z" fill="#F4A4B8"/>
+        </g>
+
+        <!-- Awake Eyes -->
+        <g id="awakeEyes">
+          <circle cx="82" cy="106" r="12.5" fill="#FBBF24"/>
+          <circle id="pupilL" cx="82" cy="106" r="7.5" fill="#0F172A"/>
+          <circle id="glintL" cx="79" cy="103" r="2.3" fill="#FFFFFF"/>
+
+          <circle cx="120" cy="106" r="12.5" fill="#FBBF24"/>
+          <circle id="pupilR" cx="120" cy="106" r="7.5" fill="#0F172A"/>
+          <circle id="glintR" cx="117" cy="103" r="2.3" fill="#FFFFFF"/>
+        </g>
+
+        <!-- Sleeping / Happy Eyes -->
+        <g id="sleepEyes" style="display:none;">
+          <path d="M72 106 Q82 114 92 106" stroke="#FBBF24" stroke-width="3.4" stroke-linecap="round" fill="none"/>
+          <path d="M110 106 Q120 114 130 106" stroke="#FBBF24" stroke-width="3.4" stroke-linecap="round" fill="none"/>
+        </g>
+
+        <!-- Blush Cheeks (visible when petted) -->
+        <g id="blush" style="opacity:0; transition: opacity 0.25s ease;">
+          <ellipse cx="66" cy="118" rx="7" ry="4" fill="#F472B6" opacity="0.55"/>
+          <ellipse cx="136" cy="118" rx="7" ry="4" fill="#F472B6" opacity="0.55"/>
+        </g>
+
+        <!-- Nose & Whiskers -->
+        <ellipse cx="101" cy="116" rx="3.8" ry="2.5" fill="#F472B6"/>
+        <path d="M66 114 L44 110 M66 119 L43 121" stroke="#94A3B8" stroke-width="1.2" stroke-linecap="round"/>
+        <path d="M136 114 L158 110 M136 119 L159 121" stroke="#94A3B8" stroke-width="1.2" stroke-linecap="round"/>
+
+        <!-- Paws -->
+        <ellipse cx="72" cy="138" rx="18" ry="8" fill="#1F2029"/>
+        <ellipse cx="132" cy="138" rx="18" ry="8" fill="#1F2029"/>
+      </g>
+
+      <!-- Snoring Zzz (when napping) -->
+      <g id="snoreGroup" style="display:none;">
+        <text class="float-z" x="112" y="90" fill="#5B52E5" font-size="16" font-weight="800">Z</text>
+        <text class="float-z2" x="126" y="76" fill="#8B5CF6" font-size="13" font-weight="800">z</text>
+        <text class="float-z3" x="138" y="64" fill="#EC4899" font-size="11" font-weight="800">z</text>
+      </g>
+      <g id="heartsLayer"></g>
+    </svg>
+  </div>
+</div>
+
+<script>
+  const card = document.getElementById("card");
+  const catSvg = document.getElementById("catSvg");
+  const catWrap = document.getElementById("catWrap");
+  const napBtn = document.getElementById("napBtn");
+  const pupilL = document.getElementById("pupilL");
+  const pupilR = document.getElementById("pupilR");
+  const glintL = document.getElementById("glintL");
+  const glintR = document.getElementById("glintR");
+  const awakeEyes = document.getElementById("awakeEyes");
+  const sleepEyes = document.getElementById("sleepEyes");
+  const snoreGroup = document.getElementById("snoreGroup");
+  const tailGroup = document.getElementById("tailGroup");
+  const blush = document.getElementById("blush");
+  const leftEar = document.getElementById("leftEar");
+  const rightEar = document.getElementById("rightEar");
+  const heartsLayer = document.getElementById("heartsLayer");
+  const statusText = document.getElementById("statusText");
+
+  let isNapping = false;
+  let purrTimer = null;
+
+  function setNap(nap) {{
+    isNapping = nap;
+    awakeEyes.style.display = nap ? "none" : "block";
+    sleepEyes.style.display = nap ? "block" : "none";
+    snoreGroup.style.display = nap ? "block" : "none";
+    napBtn.textContent = nap ? "👀 Wake Up" : "💤 Toggle Nap";
+    if (nap) {{
+      statusText.textContent = "Shh... napping and snoring peacefully. Click the cat to wake it up!";
+    }} else {{
+      statusText.textContent = "Move your cursor to play with the cat — click to pet or toggle nap!";
+    }}
+  }}
+
+  napBtn.addEventListener("click", (e) => {{
+    e.stopPropagation();
+    setNap(!isNapping);
+  }});
+
+  card.addEventListener("mousemove", (e) => {{
+    if (isNapping) return;
+    const rect = catSvg.getBoundingClientRect();
+    const scaleX = 290 / rect.width;
+    const scaleY = 165 / rect.height;
+    const mx = (e.clientX - rect.left) * scaleX;
+    const my = (e.clientY - rect.top) * scaleY;
+
+    const moveEye = (cx, cy, pupil, glint) => {{
+      const dx = mx - cx;
+      const dy = my - cy;
+      const dist = Math.hypot(dx, dy) || 1;
+      const maxOff = 4.2;
+      const ox = (dx / dist) * Math.min(maxOff, dist * 0.08);
+      const oy = (dy / dist) * Math.min(maxOff, dist * 0.08);
+      pupil.setAttribute("cx", (cx + ox).toFixed(2));
+      pupil.setAttribute("cy", (cy + oy).toFixed(2));
+      glint.setAttribute("cx", (cx + ox - 2.6).toFixed(2));
+      glint.setAttribute("cy", (cy + oy - 2.6).toFixed(2));
+    }};
+    moveEye(82, 106, pupilL, glintL);
+    moveEye(120, 106, pupilR, glintR);
+  }});
+
+  catWrap.addEventListener("mouseenter", () => {{
+    leftEar.style.transform = "rotate(-8deg)";
+    rightEar.style.transform = "rotate(8deg)";
+    setTimeout(() => {{
+      leftEar.style.transform = "rotate(0deg)";
+      rightEar.style.transform = "rotate(0deg)";
+    }}, 180);
+  }});
+
+  catWrap.addEventListener("click", () => {{
+    if (isNapping) {{
+      setNap(false);
+      return;
+    }}
+    // Purr + blush + happy tail + floating heart
+    blush.style.opacity = "1";
+    tailGroup.classList.add("happy");
+    awakeEyes.style.display = "none";
+    sleepEyes.style.display = "block";
+    statusText.textContent = "purr~ ♪ The cat loves your attention!";
+
+    const heart = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    heart.setAttribute("x", String(92 + Math.random() * 26));
+    heart.setAttribute("y", "82");
+    heart.setAttribute("fill", "#EC4899");
+    heart.setAttribute("font-size", "16");
+    heart.setAttribute("class", "heart");
+    heart.textContent = Math.random() > 0.4 ? "♥" : "♪";
+    heartsLayer.appendChild(heart);
+    setTimeout(() => heart.remove(), 1250);
+
+    clearTimeout(purrTimer);
+    purrTimer = setTimeout(() => {{
+      if (!isNapping) {{
+        blush.style.opacity = "0";
+        tailGroup.classList.remove("happy");
+        awakeEyes.style.display = "block";
+        sleepEyes.style.display = "none";
+        statusText.textContent = "Move your cursor to play with the cat — click to pet or toggle nap!";
+      }}
+    }}, 1100);
+  }});
+</script>
+</body>
+</html>
+"""
+    components.html(html_code, height=height, scrolling=False)
