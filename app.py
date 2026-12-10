@@ -41,7 +41,7 @@ st.markdown(
         color: #141625;
     }
     .block-container {
-        padding-top: 1.4rem;
+        padding-top: 3.8rem;
         padding-bottom: 2.5rem;
         max-width: 1380px;
     }
@@ -336,12 +336,14 @@ with col_brand:
         unsafe_allow_html=True,
     )
 with col_nav:
-    active_tab = st.radio(
+    active_tab = st.segmented_control(
         "Navigation",
         ["Overview", "Route Map", "Fleet & Manifest", "Scenario Lab", "Algorithm & Audit"],
-        horizontal=True,
+        default="Overview",
         label_visibility="collapsed",
     )
+    if active_tab is None:
+        active_tab = "Overview"
 
 # ---------------------------------------------------------------------------
 # Input & Solver Control Bar
