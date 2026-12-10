@@ -37,13 +37,21 @@ st.markdown(
     """
 <style>
     .stApp {
-        background-color: #F6F7FB;
+        background:
+            radial-gradient(circle at 12% 10%, rgba(91, 82, 229, 0.08) 0%, transparent 42%),
+            radial-gradient(circle at 88% 18%, rgba(56, 189, 248, 0.08) 0%, transparent 38%),
+            radial-gradient(circle at 50% 88%, rgba(236, 72, 153, 0.05) 0%, transparent 45%),
+            #F4F6FB;
         color: #141625;
     }
     .block-container {
         padding-top: 3.8rem;
         padding-bottom: 2.5rem;
         max-width: 1380px;
+    }
+    @keyframes cardReveal {
+        from { opacity: 0; transform: translateY(10px) scale(0.99); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
     }
     /* Top brand bar */
     .brand-bar {
@@ -105,15 +113,40 @@ st.markdown(
     div[data-testid="stRadio"] label > div:first-child {
         display: none;
     }
-    /* KPI Cards */
+    /* Glassmorphic KPI Cards */
     .kpi-card {
-        background: #FFFFFF;
-        border: 1px solid #EAECF2;
-        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.78);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border: 1px solid rgba(255, 255, 255, 0.9);
+        border-radius: 18px;
         padding: 16px 18px;
-        box-shadow: 0 2px 10px rgba(20, 22, 37, 0.03);
+        box-shadow: 0 8px 26px rgba(20, 22, 37, 0.045), inset 0 1px 0 rgba(255, 255, 255, 0.9);
         height: 100%;
+        transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+        animation: cardReveal 0.42s ease-out both;
     }
+    .kpi-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 14px 32px rgba(91, 82, 229, 0.11);
+        border-color: rgba(91, 82, 229, 0.28);
+    }
+    .tier-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        margin-top: 12px;
+    }
+    .tier-pill {
+        border-radius: 12px;
+        padding: 10px 8px;
+        text-align: center;
+        transition: transform 0.18s ease;
+    }
+    .tier-pill:hover { transform: translateY(-2px); }
+    .tier-light { background: rgba(241, 245, 249, 0.9); color: #334155; border: 1px solid #E2E8F0; }
+    .tier-indigo { background: linear-gradient(135deg, #6366F1 0%, #5B52E5 100%); color: #FFFFFF; box-shadow: 0 6px 16px rgba(91, 82, 229, 0.28); }
+    .tier-dark { background: #141625; color: #FFFFFF; }
     .kpi-label {
         font-size: 0.80rem;
         font-weight: 600;
@@ -167,25 +200,40 @@ st.markdown(
         font-size: 0.72rem;
         font-weight: 700;
     }
-    /* Dark Master-Detail Split Panel */
+    /* Dark Master-Detail Split Panel (Glassmorphic) */
     .dark-panel {
-        background: #141625;
+        background: rgba(20, 22, 37, 0.94);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border: 1px solid rgba(255, 255, 255, 0.09);
         border-radius: 20px;
         padding: 18px;
         color: #F8FAFC;
-        box-shadow: 0 10px 28px rgba(20, 22, 37, 0.14);
+        box-shadow: 0 14px 36px rgba(20, 22, 37, 0.16);
+        animation: cardReveal 0.48s ease-out both;
     }
     .indigo-detail-card {
-        background: linear-gradient(135deg, #5B52E5 0%, #4338CA 100%);
-        border-radius: 16px;
+        background: linear-gradient(135deg, rgba(91, 82, 229, 0.96) 0%, rgba(67, 56, 202, 0.98) 100%);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        border-radius: 18px;
         padding: 20px;
         color: #FFFFFF;
+        box-shadow: 0 14px 34px rgba(91, 82, 229, 0.25);
+        animation: cardReveal 0.48s ease-out both;
     }
     .detail-mini-tile {
         background: rgba(255, 255, 255, 0.14);
-        border: 1px solid rgba(255, 255, 255, 0.18);
-        border-radius: 12px;
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        border-radius: 14px;
         padding: 12px 14px;
+        transition: transform 0.18s ease, background 0.18s ease;
+    }
+    .detail-mini-tile:hover {
+        transform: translateY(-2px);
+        background: rgba(255, 255, 255, 0.2);
     }
     .seq-box {
         background: rgba(15, 17, 30, 0.35);
@@ -727,28 +775,90 @@ if active_tab == "Overview":
         st.plotly_chart(make_kpi_line_sparkline(res), use_container_width=True, config={"displayModeBar": False})
 
     with k4:
+        high_cnt = sum(1 for u in utils if u >= 85.0)
+        mid_cnt = sum(1 for u in utils if 65.0 <= u < 85.0)
+        low_cnt = sum(1 for u in utils if u < 65.0)
         st.markdown(
             f"""
             <div class="kpi-card">
-                <div class="kpi-label"><span>Customer Coverage</span><span class="badge-ok">100%</span></div>
+                <div class="kpi-label"><span>Customer Coverage &amp; Mix</span><span class="badge-ok">100%</span></div>
                 <div class="kpi-value">{res.validation.visited_customers} / {res.validation.expected_customers}</div>
-                <div class="kpi-sub">Total Demand: {inst.total_demand:,} · Cap/Veh: {res.capacity_used}</div>
+                <div class="kpi-sub">Demand {inst.total_demand:,} · Cap {res.capacity_used}</div>
+                <div class="tier-grid">
+                    <div class="tier-pill tier-light">
+                        <div style="font-size:0.68rem;opacity:0.75;">Light &lt;65%</div>
+                        <div style="font-size:1.05rem;font-weight:800;">{low_cnt}</div>
+                    </div>
+                    <div class="tier-pill tier-indigo">
+                        <div style="font-size:0.68rem;opacity:0.9;">High ≥85%</div>
+                        <div style="font-size:1.05rem;font-weight:800;">{high_cnt}</div>
+                    </div>
+                    <div class="tier-pill tier-dark">
+                        <div style="font-size:0.68rem;opacity:0.8;">Mid 65-85%</div>
+                        <div style="font-size:1.05rem;font-weight:800;">{mid_cnt}</div>
+                    </div>
+                </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-    st.markdown("<div style='height: 14px;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
+
+    # Interactive Finnova-style Filter Bar
+    f_col1, f_col2, f_col3 = st.columns([1.4, 1.3, 1.1])
+    with f_col1:
+        tier_filter = st.selectbox(
+            "Utilization Tier",
+            ["All Vehicles", "High Load (≥85%)", "Balanced (65–85%)", "Light (<65%)"],
+        )
+    with f_col2:
+        search_q = st.text_input(
+            "Search Vehicle # or Customer Node ID",
+            placeholder="e.g. 5 or 142",
+        ).strip()
+    with f_col3:
+        sort_by = st.selectbox(
+            "Sort Fleet By",
+            ["Vehicle ID", "Distance (High → Low)", "Utilization (High → Low)", "Stops (High → Low)"],
+        )
+
+    filtered_rms = list(rms)
+    if tier_filter == "High Load (≥85%)":
+        filtered_rms = [r for r in filtered_rms if r.utilization_pct >= 85.0]
+    elif tier_filter == "Balanced (65–85%)":
+        filtered_rms = [r for r in filtered_rms if 65.0 <= r.utilization_pct < 85.0]
+    elif tier_filter == "Light (<65%)":
+        filtered_rms = [r for r in filtered_rms if r.utilization_pct < 65.0]
+
+    if search_q:
+        filtered_rms = [
+            r
+            for r in filtered_rms
+            if search_q in str(r.vehicle_id)
+            or any(search_q == str(nid) for nid in r.node_sequence)
+        ]
+
+    if sort_by == "Distance (High → Low)":
+        filtered_rms.sort(key=lambda r: r.distance, reverse=True)
+    elif sort_by == "Utilization (High → Low)":
+        filtered_rms.sort(key=lambda r: r.utilization_pct, reverse=True)
+    elif sort_by == "Stops (High → Low)":
+        filtered_rms.sort(key=lambda r: r.customer_count, reverse=True)
+
+    if not filtered_rms:
+        st.warning("No vehicles match the active filter. Showing all vehicles.")
+        filtered_rms = list(rms)
 
     # Dark Master-Detail Fleet Dispatch Panel (inspired by Finnova bottom dark panel)
     left_col, right_col = st.columns([1.05, 1.95], gap="large")
 
     with left_col:
         st.markdown(
-            '<div class="dark-panel"><div style="font-weight:700; font-size:1.0rem; margin-bottom:10px;">Active Fleet Routes</div>',
+            f'<div class="dark-panel"><div style="font-weight:700; font-size:1.0rem; margin-bottom:10px;">Active Fleet Routes ({len(filtered_rms)}/{len(rms)})</div>',
             unsafe_allow_html=True,
         )
-        veh_options = [r.vehicle_id for r in rms]
+        veh_options = [r.vehicle_id for r in filtered_rms]
         if st.session_state.selected_vehicle_id not in veh_options and veh_options:
             st.session_state.selected_vehicle_id = veh_options[0]
 
