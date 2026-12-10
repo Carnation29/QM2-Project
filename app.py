@@ -1,0 +1,820 @@
+"""RoutePulse — CVRP Decision-Support System (Streamlit Application).
+
+Designed for interactive logistics planning, route visualization, scenario
+exploration, and independent feasibility verification. Processes all uploaded
+.vrp files in memory, isolated per session.
+"""
+
+from __future__ import annotations
+
+import json
+import numpy as np
+import pandas as pd
+import streamlit as st
+
+from components_3d import render_threejs_route_scene
+from solver import SolveResult, solve_cvrp
+from ui_charts import (
+    make_convergence_chart,
+    make_kpi_bar_sparkline,
+    make_kpi_line_sparkline,
+    make_route_map,
+    make_utilization_chart,
+)
+from vrp_io import VRPInstance, parse_vrp_text
+
+st.set_page_config(
+    page_title="RoutePulse | CVRP Decision-Support",
+    page_icon="🚚",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
+
+# ---------------------------------------------------------------------------
+# Custom CSS (Finnova-inspired crisp light canvas + dark master-detail panel)
+# ---------------------------------------------------------------------------
+st.markdown(
+    """
+<style>
+    .stApp {
+        background-color: #F6F7FB;
+        color: #141625;
+    }
+    .block-container {
+        padding-top: 1.4rem;
+        padding-bottom: 2.5rem;
+        max-width: 1380px;
+    }
+    /* Top brand bar */
+    .brand-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 0.75rem;
+    }
+    .brand-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .brand-logo {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #5B52E5 0%, #8B5CF6 100%);
+        color: white;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        font-size: 16px;
+        box-shadow: 0 4px 12px rgba(91, 82, 229, 0.25);
+    }
+    .brand-name {
+        font-size: 1.15rem;
+        font-weight: 700;
+        color: #141625;
+        line-height: 1.1;
+    }
+    .brand-sub {
+        font-size: 0.75rem;
+        color: #6B7280;
+    }
+    /* Pill navigation radio */
+    div[data-testid="stRadio"] > div {
+        background-color: #141625;
+        padding: 5px 8px;
+        border-radius: 999px;
+        display: inline-flex;
+        gap: 4px;
+    }
+    div[data-testid="stRadio"] label {
+        color: #CBD5E1 !important;
+        padding: 5px 14px;
+        border-radius: 999px;
+        font-size: 0.86rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    div[data-testid="stRadio"] label:has(input:checked) {
+        background-color: #5B52E5 !important;
+        color: #FFFFFF !important;
+        font-weight: 600;
+    }
+    div[data-testid="stRadio"] label > div:first-child {
+        display: none;
+    }
+    /* KPI Cards */
+    .kpi-card {
+        background: #FFFFFF;
+        border: 1px solid #EAECF2;
+        border-radius: 16px;
+        padding: 16px 18px;
+        box-shadow: 0 2px 10px rgba(20, 22, 37, 0.03);
+        height: 100%;
+    }
+    .kpi-label {
+        font-size: 0.80rem;
+        font-weight: 600;
+        color: #64748B;
+        margin-bottom: 6px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .kpi-value {
+        font-size: 1.75rem;
+        font-weight: 800;
+        color: #141625;
+        letter-spacing: -0.02em;
+        line-height: 1.15;
+    }
+    .kpi-sub {
+        font-size: 0.78rem;
+        color: #64748B;
+        margin-top: 6px;
+    }
+    .badge-ok {
+        background: #DCFCE7;
+        color: #15803D;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 700;
+    }
+    .badge-err {
+        background: #FEE2E2;
+        color: #B91C1C;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 700;
+    }
+    .badge-indigo {
+        background: #EEF2FF;
+        color: #4F46E5;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 700;
+    }
+    .badge-amber {
+        background: #FEF3C7;
+        color: #B45309;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 700;
+    }
+    /* Dark Master-Detail Split Panel */
+    .dark-panel {
+        background: #141625;
+        border-radius: 20px;
+        padding: 18px;
+        color: #F8FAFC;
+        box-shadow: 0 10px 28px rgba(20, 22, 37, 0.14);
+    }
+    .indigo-detail-card {
+        background: linear-gradient(135deg, #5B52E5 0%, #4338CA 100%);
+        border-radius: 16px;
+        padding: 20px;
+        color: #FFFFFF;
+    }
+    .detail-mini-tile {
+        background: rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 12px;
+        padding: 12px 14px;
+    }
+    .seq-box {
+        background: rgba(15, 17, 30, 0.35);
+        border-radius: 10px;
+        padding: 10px 12px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.80rem;
+        color: #E0E7FF;
+        line-height: 1.5;
+        word-break: break-word;
+    }
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
+
+# ---------------------------------------------------------------------------
+# In-memory Synthetic Demo Generator (no local .vrp file dependency)
+# ---------------------------------------------------------------------------
+def generate_demo_vrp_text(n_customers: int = 60, seed: int = 7) -> str:
+    """Generate a synthetic clustered CVRP .vrp text in memory for quick demo."""
+    rng = np.random.default_rng(seed)
+    lines = [
+        "NAME : Synthetic_Demo_60",
+        "TYPE : CVRP",
+        f"DIMENSION : {n_customers + 1}",
+        "EDGE_WEIGHT_TYPE : EUC_2D",
+        "CAPACITY : 180",
+        "NODE_COORD_SECTION",
+        "1\t500\t500",
+    ]
+    centers = [(220, 240), (780, 250), (240, 770), (760, 760), (500, 820)]
+    demands = [0]
+    for i in range(2, n_customers + 2):
+        cx, cy = centers[(i - 2) % len(centers)]
+        x = int(np.clip(rng.normal(cx, 85), 20, 980))
+        y = int(np.clip(rng.normal(cy, 85), 20, 980))
+        lines.append(f"{i}\t{x}\t{y}")
+        demands.append(int(rng.integers(12, 48)))
+
+    lines.append("DEMAND_SECTION")
+    for idx, d in enumerate(demands, start=1):
+        lines.append(f"{idx}\t{d}")
+    lines.extend(["DEPOT_SECTION", "\t1", "\t-1", "EOF"])
+    return "\n".join(lines)
+
+
+def scale_instance_demands(instance: VRPInstance, factor: float) -> VRPInstance:
+    """Create an in-memory scaled-demand copy for What-If Scenario Lab."""
+    new_demands = instance.demands.copy()
+    for i in instance.customer_indices:
+        new_demands[i] = max(1, int(round(instance.demands[i] * factor)))
+    return VRPInstance(
+        name=f"{instance.name} (Demand x{factor:.2f})",
+        dimension=instance.dimension,
+        capacity=instance.capacity,
+        edge_weight_type=instance.edge_weight_type,
+        node_ids=instance.node_ids,
+        id_to_idx=instance.id_to_idx,
+        coords=instance.coords,
+        demands=new_demands,
+        depot_idx=instance.depot_idx,
+        depot_id=instance.depot_id,
+        customer_indices=instance.customer_indices,
+        total_demand=int(new_demands[1:].sum()),
+    )
+
+
+def result_to_manifest_df(result: SolveResult) -> pd.DataFrame:
+    """Convert validated route metrics into a managerial DataFrame."""
+    rows = []
+    for rm in result.validation.route_metrics:
+        avg_leg = rm.distance / (rm.customer_count + 1) if rm.customer_count > 0 else 0.0
+        rows.append(
+            {
+                "Vehicle": f"VEH-{rm.vehicle_id:02d}",
+                "Stops": rm.customer_count,
+                "Load": rm.load,
+                "Capacity": rm.capacity,
+                "Utilization (%)": round(rm.utilization_pct, 1),
+                "Distance": rm.distance,
+                "Avg Leg Dist": round(avg_leg, 1),
+                "Visit Sequence": " → ".join(str(n) for n in rm.node_sequence),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def result_to_json_str(result: SolveResult) -> str:
+    payload = {
+        "instance_name": result.instance_name,
+        "feasible": result.validation.is_feasible,
+        "total_distance": result.total_distance,
+        "num_vehicles": result.num_vehicles,
+        "capacity_used": result.capacity_used,
+        "elapsed_sec": round(result.elapsed_sec, 4),
+        "best_found_sec": round(result.best_found_sec, 4),
+        "time_limit_sec": result.time_limit_sec,
+        "seed": result.seed,
+        "routes": [
+            {
+                "vehicle_id": rm.vehicle_id,
+                "stops": rm.customer_count,
+                "load": rm.load,
+                "utilization_pct": round(rm.utilization_pct, 2),
+                "distance": rm.distance,
+                "node_sequence": list(rm.node_sequence),
+            }
+            for rm in result.validation.route_metrics
+        ],
+    }
+    return json.dumps(payload, indent=2)
+
+
+# ---------------------------------------------------------------------------
+# Session State Initialization
+# ---------------------------------------------------------------------------
+if "instance" not in st.session_state:
+    st.session_state.instance = None
+if "benchmark_result" not in st.session_state:
+    st.session_state.benchmark_result = None
+if "scenario_result" not in st.session_state:
+    st.session_state.scenario_result = None
+if "scenario_instance" not in st.session_state:
+    st.session_state.scenario_instance = None
+if "selected_vehicle_id" not in st.session_state:
+    st.session_state.selected_vehicle_id = 1
+
+
+# ---------------------------------------------------------------------------
+# Header & Top Pill Navigation
+# ---------------------------------------------------------------------------
+col_brand, col_nav = st.columns([1.2, 2.8], vertical_alignment="center")
+with col_brand:
+    st.markdown(
+        """
+        <div class="brand-bar">
+            <div class="brand-title">
+                <div class="brand-logo">R</div>
+                <div>
+                    <div class="brand-name">RoutePulse</div>
+                    <div class="brand-sub">CVRP Decision-Support System</div>
+                </div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+with col_nav:
+    active_tab = st.radio(
+        "Navigation",
+        ["Overview", "Route Map", "Fleet & Manifest", "Scenario Lab", "Algorithm & Audit"],
+        horizontal=True,
+        label_visibility="collapsed",
+    )
+
+# ---------------------------------------------------------------------------
+# Input & Solver Control Bar
+# ---------------------------------------------------------------------------
+with st.container():
+    c_up, c_demo, c_tl, c_seed, c_run = st.columns([2.2, 1.0, 1.1, 0.8, 1.3], vertical_alignment="bottom")
+
+    with c_up:
+        uploaded = st.file_uploader(
+            "Upload standard CVRP (.vrp) file",
+            type=["vrp", "txt"],
+            help="Processed in memory; no local instance files required.",
+        )
+        if uploaded is not None:
+            file_sig = (uploaded.name, uploaded.size)
+            if st.session_state.get("last_upload_sig") != file_sig:
+                try:
+                    raw_text = uploaded.getvalue().decode("utf-8", errors="replace")
+                    st.session_state.instance = parse_vrp_text(
+                        raw_text, fallback_name=uploaded.name.rsplit(".", 1)[0]
+                    )
+                    st.session_state.last_upload_sig = file_sig
+                    st.session_state.benchmark_result = None
+                    st.session_state.scenario_result = None
+                    st.session_state.selected_vehicle_id = 1
+                except Exception as exc:
+                    st.error(f"Failed to parse `.vrp` file: {exc}")
+
+    with c_demo:
+        if st.button("Load 60-Node Demo", use_container_width=True):
+            st.session_state.instance = parse_vrp_text(generate_demo_vrp_text())
+            st.session_state.last_upload_sig = None
+            st.session_state.benchmark_result = None
+            st.session_state.scenario_result = None
+            st.session_state.selected_vehicle_id = 1
+
+    with c_tl:
+        time_limit = st.slider("Time Limit (s)", min_value=5, max_value=30, value=30, step=5)
+
+    with c_seed:
+        seed = st.number_input("Seed", min_value=0, max_value=99999, value=42, step=1)
+
+    with c_run:
+        inst: VRPInstance | None = st.session_state.instance
+        run_clicked = st.button(
+            "Optimize Routes",
+            type="primary",
+            use_container_width=True,
+            disabled=(inst is None),
+        )
+
+if run_clicked and inst is not None:
+    progress_bar = st.progress(0, text="Building distance matrix & running multi-start construction...")
+    status_box = st.empty()
+
+    def on_improve(elapsed: float, dist_val: int, veh_val: int) -> None:
+        pct = min(98, int((elapsed / max(1.0, float(time_limit))) * 100))
+        progress_bar.progress(
+            pct,
+            text=f"Optimizing... Best Distance: {dist_val:,} | Vehicles: {veh_val} ({elapsed:.1f}s)",
+        )
+
+    res = solve_cvrp(
+        inst,
+        time_limit_sec=float(time_limit),
+        seed=int(seed),
+        progress_callback=on_improve,
+    )
+    progress_bar.progress(100, text="Optimization complete & independently validated.")
+    status_box.empty()
+    st.session_state.benchmark_result = res
+    st.session_state.selected_vehicle_id = 1
+
+# ---------------------------------------------------------------------------
+# Empty State
+# ---------------------------------------------------------------------------
+inst = st.session_state.instance
+res: SolveResult | None = st.session_state.benchmark_result
+
+if inst is None:
+    st.markdown(
+        """
+        <div class="kpi-card" style="text-align:center; padding: 48px 24px; margin-top: 12px;">
+            <div style="font-size: 2.2rem; margin-bottom: 8px;">🗺️</div>
+            <div style="font-size: 1.25rem; font-weight: 700; color: #141625;">
+                Upload a standard CVRP <code>.vrp</code> file to begin
+            </div>
+            <div style="font-size: 0.92rem; color: #64748B; max-width: 560px; margin: 8px auto 0 auto;">
+                RoutePulse computes exact <code>EUC_2D</code> integer distances, runs our custom
+                Multi-Start + Granular VND + Ruin &amp; Recreate ILS solver within 30 seconds,
+                and lets you inspect routes, fleet utilization, and what-if scenarios.
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.stop()
+
+# Instance loaded banner
+is_default_benchmark = time_limit == 30 and int(seed) == 42
+mode_badge = (
+    '<span class="badge-indigo">Default Benchmark Mode (30s · Seed 42)</span>'
+    if is_default_benchmark
+    else f'<span class="badge-amber">Custom Run ({time_limit}s · Seed {int(seed)})</span>'
+)
+st.markdown(
+    f"""
+    <div style="display:flex; align-items:center; justify-content:space-between; margin: 4px 0 14px 0;">
+        <div>
+            <span style="font-size:1.35rem; font-weight:800; color:#141625;">{inst.name}</span>
+            <span style="color:#64748B; font-size:0.88rem; margin-left:10px;">
+                {inst.dimension - 1} Customers · Depot #{inst.depot_id} · Capacity {inst.capacity} · Total Demand {inst.total_demand:,}
+            </span>
+        </div>
+        <div>{mode_badge}</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+if res is None:
+    st.info("Instance parsed and ready. Click **Optimize Routes** above to generate a validated routing plan.")
+    st.stop()
+
+# Precompute summary metrics
+rms = res.validation.route_metrics
+utils = [r.utilization_pct for r in rms]
+avg_util = sum(utils) / len(utils) if utils else 0.0
+min_util = min(utils) if utils else 0.0
+max_util = max(utils) if utils else 0.0
+
+# ---------------------------------------------------------------------------
+# TAB 1: OVERVIEW (Finnova KPI Row + Dark Master-Detail Fleet Inspector)
+# ---------------------------------------------------------------------------
+if active_tab == "Overview":
+    k1, k2, k3, k4 = st.columns(4)
+
+    with k1:
+        feas_badge = (
+            '<span class="badge-ok">FEASIBLE</span>'
+            if res.validation.is_feasible
+            else '<span class="badge-err">INVALID</span>'
+        )
+        avg_dist_per_veh = res.total_distance / res.num_vehicles if res.num_vehicles else 0
+        st.markdown(
+            f"""
+            <div class="kpi-card">
+                <div class="kpi-label"><span>Total Travel Distance</span>{feas_badge}</div>
+                <div class="kpi-value">{res.total_distance:,}</div>
+                <div class="kpi-sub">Exact EUC_2D integer edges · Avg {avg_dist_per_veh:,.0f} / veh</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    with k2:
+        st.markdown(
+            f"""
+            <div class="kpi-card" style="padding-bottom: 6px;">
+                <div class="kpi-label"><span>Fleet &amp; Utilization</span><span class="badge-indigo">{res.num_vehicles} Vehicles</span></div>
+                <div class="kpi-value">{avg_util:.1f}% <span style="font-size:0.85rem;font-weight:500;color:#64748B;">avg load</span></div>
+                <div class="kpi-sub">Range: {min_util:.1f}% – {max_util:.1f}%</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.plotly_chart(make_kpi_bar_sparkline(utils), use_container_width=True, config={"displayModeBar": False})
+
+    with k3:
+        st.markdown(
+            f"""
+            <div class="kpi-card" style="padding-bottom: 6px;">
+                <div class="kpi-label"><span>Optimization Speed</span><span class="badge-indigo">{res.iterations:,} iters</span></div>
+                <div class="kpi-value">{res.elapsed_sec:.2f}s</div>
+                <div class="kpi-sub">Best found at {res.best_found_sec:.2f}s ({len(res.convergence_history)} improvements)</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.plotly_chart(make_kpi_line_sparkline(res), use_container_width=True, config={"displayModeBar": False})
+
+    with k4:
+        st.markdown(
+            f"""
+            <div class="kpi-card">
+                <div class="kpi-label"><span>Customer Coverage</span><span class="badge-ok">100%</span></div>
+                <div class="kpi-value">{res.validation.visited_customers} / {res.validation.expected_customers}</div>
+                <div class="kpi-sub">Total Demand: {inst.total_demand:,} · Cap/Veh: {res.capacity_used}</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    st.markdown("<div style='height: 14px;'></div>", unsafe_allow_html=True)
+
+    # Dark Master-Detail Fleet Dispatch Panel (inspired by Finnova bottom dark panel)
+    left_col, right_col = st.columns([1.05, 1.95], gap="large")
+
+    with left_col:
+        st.markdown(
+            '<div class="dark-panel"><div style="font-weight:700; font-size:1.0rem; margin-bottom:10px;">Active Fleet Routes</div>',
+            unsafe_allow_html=True,
+        )
+        veh_options = [r.vehicle_id for r in rms]
+        if st.session_state.selected_vehicle_id not in veh_options and veh_options:
+            st.session_state.selected_vehicle_id = veh_options[0]
+
+        selected_vid = st.selectbox(
+            "Select Vehicle to Inspect",
+            options=veh_options,
+            index=veh_options.index(st.session_state.selected_vehicle_id) if veh_options else 0,
+            format_func=lambda vid: (
+                f"#VEH-{vid:02d}  ·  {rms[vid-1].customer_count} stops  ·  "
+                f"{rms[vid-1].load}/{rms[vid-1].capacity} ({rms[vid-1].utilization_pct:.0f}%)  ·  "
+                f"Dist {rms[vid-1].distance:,}"
+            ),
+        )
+        st.session_state.selected_vehicle_id = selected_vid
+        st.markdown("</div>", unsafe_allow_html=True)
+
+        # Quick mini-preview of the selected route on dark canvas
+        st.plotly_chart(
+            make_route_map(
+                inst,
+                res,
+                selected_vehicle_id=selected_vid,
+                view_mode="Dark Network Topology",
+                show_all_edges=True,
+            ),
+            use_container_width=True,
+            config={"displayModeBar": False},
+        )
+
+    with right_col:
+        sel_rm = rms[st.session_state.selected_vehicle_id - 1]
+        seq_str = " → ".join(str(n) for n in sel_rm.node_sequence)
+        avg_leg = sel_rm.distance / (sel_rm.customer_count + 1) if sel_rm.customer_count else 0.0
+        slack = sel_rm.capacity - sel_rm.load
+
+        st.markdown(
+            f"""
+            <div class="indigo-detail-card">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                    <div>
+                        <div style="font-size:0.78rem; opacity:0.85;">Vehicle Dispatch Details</div>
+                        <div style="font-size:1.6rem; font-weight:800;"># VEH-{sel_rm.vehicle_id:02d}</div>
+                    </div>
+                    <div style="text-align:right;">
+                        <div style="font-size:0.78rem; opacity:0.85;">Route Distance</div>
+                        <div style="font-size:1.5rem; font-weight:800;">{sel_rm.distance:,}</div>
+                    </div>
+                </div>
+                <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px;">
+                    <div class="detail-mini-tile">
+                        <div style="font-size:0.75rem; opacity:0.85;">Load / Capacity</div>
+                        <div style="font-size:1.25rem; font-weight:700;">{sel_rm.load} / {sel_rm.capacity}</div>
+                        <div style="font-size:0.75rem; opacity:0.8;">{sel_rm.utilization_pct:.1f}% utilized ({slack} slack)</div>
+                    </div>
+                    <div class="detail-mini-tile">
+                        <div style="font-size:0.75rem; opacity:0.85;">Customer Stops</div>
+                        <div style="font-size:1.25rem; font-weight:700;">{sel_rm.customer_count}</div>
+                        <div style="font-size:0.75rem; opacity:0.8;">+2 depot legs</div>
+                    </div>
+                    <div class="detail-mini-tile">
+                        <div style="font-size:0.75rem; opacity:0.85;">Avg Leg Distance</div>
+                        <div style="font-size:1.25rem; font-weight:700;">{avg_leg:.1f}</div>
+                        <div style="font-size:0.75rem; opacity:0.8;">EUC_2D integer units</div>
+                    </div>
+                </div>
+                <div style="font-size:0.78rem; opacity:0.88; margin-bottom:6px; font-weight:600;">
+                    Exact Customer Visit Sequence
+                </div>
+                <div class="seq-box">{seq_str}</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        # Customer-level stop table for this vehicle
+        stop_rows = []
+        cum = 0
+        for pos, nid in enumerate(sel_rm.node_sequence):
+            idx = inst.id_to_idx[nid]
+            dem = int(inst.demands[idx])
+            if 0 < pos < len(sel_rm.node_sequence) - 1:
+                cum += dem
+            stop_rows.append(
+                {
+                    "Stop #": pos,
+                    "Node ID": nid,
+                    "Role": "Depot" if nid == inst.depot_id else "Customer",
+                    "X": int(inst.coords[idx, 0]),
+                    "Y": int(inst.coords[idx, 1]),
+                    "Demand": dem,
+                    "Cum. Load": cum if pos < len(sel_rm.node_sequence) - 1 else 0,
+                }
+            )
+        st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
+        st.dataframe(pd.DataFrame(stop_rows), use_container_width=True, height=340, hide_index=True)
+
+# ---------------------------------------------------------------------------
+# TAB 2: ROUTE MAP (3D React+Three.js vs Light Operational vs Dark Topology)
+# ---------------------------------------------------------------------------
+elif active_tab == "Route Map":
+    c_mode, c_veh, c_bg = st.columns([1.8, 1.4, 1.0])
+    with c_mode:
+        view_mode = st.segmented_control(
+            "Visualization Style",
+            ["3D Cityscape (React + Three.js)", "Light Operational Map", "Dark Network Topology"],
+            default="3D Cityscape (React + Three.js)",
+        )
+        if view_mode is None:
+            view_mode = "3D Cityscape (React + Three.js)"
+    with c_veh:
+        veh_choices = [0] + [r.vehicle_id for r in rms]
+        chosen_v = st.selectbox(
+            "Highlight Vehicle",
+            options=veh_choices,
+            format_func=lambda v: "All Vehicles" if v == 0 else f"Vehicle #{v:02d} (Dist {rms[v-1].distance:,})",
+        )
+    with c_bg:
+        show_other = st.checkbox(
+            "Show dimmed routes",
+            value=True,
+            disabled=(view_mode == "3D Cityscape (React + Three.js)"),
+        )
+
+    if view_mode == "3D Cityscape (React + Three.js)":
+        render_threejs_route_scene(
+            inst,
+            res,
+            selected_vehicle_id=None if chosen_v == 0 else chosen_v,
+            height=620,
+        )
+    else:
+        st.plotly_chart(
+            make_route_map(
+                inst,
+                res,
+                selected_vehicle_id=None if chosen_v == 0 else chosen_v,
+                view_mode=view_mode,
+                show_all_edges=show_other,
+            ),
+            use_container_width=True,
+        )
+
+# ---------------------------------------------------------------------------
+# TAB 3: FLEET & MANIFEST
+# ---------------------------------------------------------------------------
+elif active_tab == "Fleet & Manifest":
+    st.plotly_chart(make_utilization_chart(res), use_container_width=True)
+
+    df_manifest = result_to_manifest_df(res)
+    st.dataframe(df_manifest, use_container_width=True, hide_index=True, height=420)
+
+    e1, e2, _ = st.columns([1, 1, 3])
+    with e1:
+        st.download_button(
+            "Download Manifest (CSV)",
+            data=df_manifest.to_csv(index=False).encode("utf-8"),
+            file_name=f"{inst.name}_routes.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )
+    with e2:
+        st.download_button(
+            "Download Solution (JSON)",
+            data=result_to_json_str(res).encode("utf-8"),
+            file_name=f"{inst.name}_solution.json",
+            mime="application/json",
+            use_container_width=True,
+        )
+
+# ---------------------------------------------------------------------------
+# TAB 4: SCENARIO LAB (What-If Operational Exploration)
+# ---------------------------------------------------------------------------
+elif active_tab == "Scenario Lab":
+    st.markdown(
+        """
+        <div class="kpi-card" style="margin-bottom: 14px;">
+            <div style="font-weight:700; font-size:1.05rem;">Operational What-If Scenario Explorer</div>
+            <div style="font-size:0.86rem; color:#64748B; margin-top:4px;">
+                Explore how fleet size, capacity utilization, and total travel distance respond to
+                changing operational conditions. Scenario runs are kept strictly separate from
+                default benchmark results.
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    sc1, sc2, sc3, sc4 = st.columns([1.2, 1.2, 1.0, 1.1], vertical_alignment="bottom")
+    with sc1:
+        cap_pct = st.slider("Vehicle Capacity Adjustment (%)", -30, 50, 20, step=5)
+        scen_cap = max(int(inst.demands[1:].max()), int(round(inst.capacity * (1 + cap_pct / 100.0))))
+    with sc2:
+        dem_scale = st.slider("Customer Demand Multiplier", 0.75, 1.30, 1.00, step=0.05)
+    with sc3:
+        scen_tl = st.slider("Scenario Time Limit (s)", 5, 30, 15, step=5)
+    with sc4:
+        run_scen = st.button("Run Scenario Comparison", type="primary", use_container_width=True)
+
+    if run_scen:
+        scen_inst = scale_instance_demands(inst, dem_scale) if abs(dem_scale - 1.0) > 1e-6 else inst
+        max_d = int(scen_inst.demands[1:].max())
+        if scen_cap < max_d:
+            st.error(f"Scenario capacity ({scen_cap}) is below max customer demand ({max_d}). Increase capacity.")
+        else:
+            with st.spinner("Running scenario optimization..."):
+                scen_res = solve_cvrp(
+                    scen_inst,
+                    time_limit_sec=float(scen_tl),
+                    seed=int(seed),
+                    capacity_override=scen_cap,
+                )
+            st.session_state.scenario_result = scen_res
+            st.session_state.scenario_instance = scen_inst
+
+    scen_res: SolveResult | None = st.session_state.scenario_result
+    if scen_res is not None:
+        dist_delta = scen_res.total_distance - res.total_distance
+        veh_delta = scen_res.num_vehicles - res.num_vehicles
+        scen_avg_util = sum(r.utilization_pct for r in scen_res.validation.route_metrics) / max(1, scen_res.num_vehicles)
+        util_delta = scen_avg_util - avg_util
+
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Scenario Distance", f"{scen_res.total_distance:,}", delta=f"{dist_delta:+,}", delta_color="inverse")
+        m2.metric("Scenario Vehicles", f"{scen_res.num_vehicles}", delta=f"{veh_delta:+d}", delta_color="inverse")
+        m3.metric("Avg Utilization", f"{scen_avg_util:.1f}%", delta=f"{util_delta:+.1f}%")
+        m4.metric("Scenario Capacity", f"{scen_res.capacity_used}", delta=f"{scen_res.capacity_used - res.capacity_used:+d}")
+
+        st.plotly_chart(make_convergence_chart(scen_res, baseline_result=res), use_container_width=True)
+
+# ---------------------------------------------------------------------------
+# TAB 5: ALGORITHM & AUDIT
+# ---------------------------------------------------------------------------
+elif active_tab == "Algorithm & Audit":
+    a1, a2 = st.columns([1.4, 1.0], gap="large")
+
+    with a1:
+        st.subheader("Search Convergence Profile")
+        st.plotly_chart(make_convergence_chart(res), use_container_width=True)
+
+        st.subheader("Custom Metaheuristic Architecture")
+        st.markdown(
+            """
+            - **Exact `EUC_2D` Distance Matrix**: Computed inside the monotonic optimization budget using `floor(sqrt(dx² + dy²) + 0.5)`.
+            - **Multi-Start Construction**: Parametric Clarke-Wright Savings (multiple λ values & randomized tie-breaking) + Polar Sweep Clustering with Cheapest Insertion.
+            - **Granular Variable Neighborhood Descent (VND)**: Restricted to `k`-nearest neighbor candidate lists (`k = 35`) with dirty-route tracking:
+              - Intra-route `2-opt` and `Or-opt` (segments of length 1, 2, 3)
+              - Inter-route `Relocate (1-0)`, `Swap (1-1)`, and both **direct & reversed-tail `2-opt*`**
+            - **Iterated Local Search (Ruin & Recreate)**: Radial/Shaw removal, contiguous String removal, and periodic smallest-route elimination, reconstructed with **Regret-2 Insertion** and accepted via decaying **Record-to-Record Travel**.
+            """
+        )
+
+    with a2:
+        st.subheader("Independent Feasibility Audit")
+        val = res.validation
+        checks = [
+            ("All customers visited exactly once", val.visited_customers == val.expected_customers),
+            ("Every route starts & ends at Depot", val.is_feasible),
+            ("All route loads ≤ Vehicle Capacity", all(r.load <= r.capacity for r in val.route_metrics)),
+            ("Elapsed time ≤ Time Limit", res.elapsed_sec <= res.time_limit_sec),
+            ("Exact EUC_2D integer distance verified", val.total_distance == res.total_distance),
+        ]
+        for label, passed in checks:
+            icon = "✅" if passed else "❌"
+            st.markdown(f"{icon} **{label}**")
+
+        if val.errors:
+            st.error("Validation Errors:\n" + "\n".join(f"- {e}" for e in val.errors))
+        else:
+            st.success(
+                f"Solution independently verified feasible: {val.num_vehicles} routes, "
+                f"{val.visited_customers} customers, total integer distance {val.total_distance:,}."
+            )
