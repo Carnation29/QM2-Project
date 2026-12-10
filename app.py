@@ -197,6 +197,62 @@ st.markdown(
         line-height: 1.5;
         word-break: break-word;
     }
+    /* Animated Live Optimization HUD */
+    @keyframes pulseGlow {
+        0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(91, 82, 229, 0.65); }
+        70% { transform: scale(1.05); box-shadow: 0 0 0 12px rgba(91, 82, 229, 0); }
+        100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(91, 82, 229, 0); }
+    }
+    @keyframes shimmerFlow {
+        0% { background-position: 0% 50%; }
+        100% { background-position: 200% 50%; }
+    }
+    .opt-hud {
+        background: linear-gradient(135deg, #141625 0%, #1E213A 100%);
+        border: 1px solid rgba(124, 116, 242, 0.35);
+        border-radius: 18px;
+        padding: 18px 22px;
+        color: #F8FAFC;
+        margin: 10px 0 14px 0;
+        box-shadow: 0 14px 34px rgba(20, 22, 37, 0.18);
+    }
+    .opt-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: #A3E635;
+        animation: pulseGlow 1.4s infinite;
+        display: inline-block;
+    }
+    .opt-bar-track {
+        width: 100%;
+        height: 10px;
+        background: rgba(255, 255, 255, 0.10);
+        border-radius: 999px;
+        overflow: hidden;
+        margin: 12px 0 14px 0;
+    }
+    .opt-bar-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #5B52E5, #A3E635, #38BDF8, #5B52E5);
+        background-size: 200% 100%;
+        animation: shimmerFlow 1.6s linear infinite;
+        transition: width 0.25s ease;
+    }
+    .opt-stat-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+    }
+    .opt-stat {
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-radius: 12px;
+        padding: 10px 14px;
+    }
+    .opt-stat-lbl { font-size: 0.72rem; color: #94A3B8; font-weight: 600; }
+    .opt-stat-val { font-size: 1.28rem; font-weight: 800; color: #FFFFFF; margin-top: 2px; }
 </style>
 """,
     unsafe_allow_html=True,
@@ -396,15 +452,94 @@ with st.container():
         )
 
 if run_clicked and inst is not None:
-    progress_bar = st.progress(0, text="Building distance matrix & running multi-start construction...")
-    status_box = st.empty()
+    import time as _time
+    import plotly.graph_objects as _go
+
+    live_hud = st.empty()
+    live_chart = st.empty()
+    live_pts: list[tuple[float, int, int]] = []
+    throttle = {"hud": -1.0, "chart": -1.0}
+
+    def render_hud(elapsed: float, dist_val: int | None, veh_val: int | None, phase: str) -> None:
+        pct = min(99, max(4, int((elapsed / max(1.0, float(time_limit))) * 100)))
+        rem = max(0.0, float(time_limit) - elapsed)
+        dist_txt = f"{dist_val:,}" if dist_val is not None else "—"
+        veh_txt = str(veh_val) if veh_val is not None else "—"
+        live_hud.markdown(
+            f"""
+            <div class="opt-hud">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        <span class="opt-dot"></span>
+                        <span style="font-weight:700; font-size:1.0rem;">{phase}</span>
+                    </div>
+                    <span style="font-size:0.85rem; color:#CBD5E1; font-weight:600;">
+                        {elapsed:.1f}s / {time_limit}s · {rem:.1f}s left
+                    </span>
+                </div>
+                <div class="opt-bar-track">
+                    <div class="opt-bar-fill" style="width: {pct}%;"></div>
+                </div>
+                <div class="opt-stat-grid">
+                    <div class="opt-stat">
+                        <div class="opt-stat-lbl">Current Best Distance</div>
+                        <div class="opt-stat-val" style="color:#A3E635;">{dist_txt}</div>
+                    </div>
+                    <div class="opt-stat">
+                        <div class="opt-stat-lbl">Active Vehicles</div>
+                        <div class="opt-stat-val">{veh_txt}</div>
+                    </div>
+                    <div class="opt-stat">
+                        <div class="opt-stat-lbl">Improvements Found</div>
+                        <div class="opt-stat-val">{len(live_pts)}</div>
+                    </div>
+                    <div class="opt-stat">
+                        <div class="opt-stat-lbl">Search Progress</div>
+                        <div class="opt-stat-val">{pct}%</div>
+                    </div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    render_hud(0.0, None, None, "Building EUC_2D distance matrix & multi-start routes...")
 
     def on_improve(elapsed: float, dist_val: int, veh_val: int) -> None:
-        pct = min(98, int((elapsed / max(1.0, float(time_limit))) * 100))
-        progress_bar.progress(
-            pct,
-            text=f"Optimizing... Best Distance: {dist_val:,} | Vehicles: {veh_val} ({elapsed:.1f}s)",
-        )
+        live_pts.append((elapsed, dist_val, veh_val))
+        now_t = _time.monotonic()
+        if now_t - throttle["hud"] >= 0.18:
+            phase = (
+                "Phase 1 · Multi-Start Construction & Granular VND"
+                if elapsed < time_limit * 0.25
+                else "Phase 2 · Ruin & Recreate ILS + 2-opt* Local Search"
+            )
+            render_hud(elapsed, dist_val, veh_val, phase)
+            throttle["hud"] = now_t
+
+        if now_t - throttle["chart"] >= 0.85 and len(live_pts) >= 2:
+            fig = _go.Figure(
+                _go.Scatter(
+                    x=[p[0] for p in live_pts],
+                    y=[p[1] for p in live_pts],
+                    mode="lines+markers",
+                    line=dict(color="#5B52E5", width=2.5, shape="hv"),
+                    marker=dict(size=6, color="#A3E635", line=dict(color="#5B52E5", width=1.5)),
+                    fill="tozeroy",
+                    fillcolor="rgba(91, 82, 229, 0.08)",
+                )
+            )
+            fig.update_layout(
+                height=190,
+                margin=dict(l=10, r=10, t=26, b=10),
+                title=dict(text="Live Optimization Convergence", font=dict(size=13, color="#141625")),
+                paper_bgcolor="#FFFFFF",
+                plot_bgcolor="#FFFFFF",
+                xaxis=dict(title="Elapsed (s)", range=[0, time_limit], gridcolor="rgba(20,22,37,0.06)"),
+                yaxis=dict(title="Distance", gridcolor="rgba(20,22,37,0.06)"),
+            )
+            live_chart.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+            throttle["chart"] = now_t
 
     res = solve_cvrp(
         inst,
@@ -412,8 +547,8 @@ if run_clicked and inst is not None:
         seed=int(seed),
         progress_callback=on_improve,
     )
-    progress_bar.progress(100, text="Optimization complete & independently validated.")
-    status_box.empty()
+    live_hud.empty()
+    live_chart.empty()
     st.session_state.benchmark_result = res
     st.session_state.selected_vehicle_id = 1
 
